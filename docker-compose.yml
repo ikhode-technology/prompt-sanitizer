@@ -1,0 +1,19 @@
+services:
+  sanitizer:
+    build: .
+    image: prompt-sanitizer:latest
+    container_name: prompt-sanitizer
+    # Bound to localhost only: your secrets never leave this machine / LAN.
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - sanitizer-data:/data          # SQLite: chat history (sanitized only) + rules
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+volumes:
+  sanitizer-data:
