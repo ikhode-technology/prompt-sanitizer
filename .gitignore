@@ -4,3 +4,11 @@ __pycache__/
 .pytest_cache/
 backend/data/
 *.db
+.env
+.env.*
+*.secret
+*.sqlite
+*.tgz
+vault-backup*
+*.pem
+*.key

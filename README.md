@@ -7,6 +7,20 @@ A self-hosted, **end-to-end encrypted** place for a team's operational knowledge
 - **Sharing with permissions**: *owner* (everything), *editor* (add / edit / delete items), *viewer* (open and copy only). Enforced by the server, and confidentiality is enforced by cryptography.
 - **Prompt Sanitizer**: one tool in the vault. A note or text file can be sanitized and copied in one click.
 
+> All names, hosts, IPs, emails, keys and passwords in this README, the samples and the tests are **fictional**. IPs come from the reserved documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`), `AKIAIOSFODNN7EXAMPLE` is AWS's published example key, and the tokens are made-up sequences. No real credentials are included in this repository.
+
+## Using it
+
+1. **Create an account.** Pick a username and a strong password (10+ characters). The password is never sent anywhere; write it down somewhere safe.
+2. **Create a project**, e.g. *Production cluster*.
+3. **Add content:**
+   - **Note**: a markdown runbook. Use *Split* to write and preview side by side; `Ctrl+S` saves.
+   - **Credential**: username, password (**Generate** makes a strong one), URL, extra fields such as API keys (toggle *secret* to hide them), and markdown notes.
+   - **Upload**: or drag & drop any file (up to 50 MB). Images, PDFs, video and audio preview in place; text, code and config files can be edited; anything else can be downloaded.
+4. **Share**: the owner clicks **Share**, enters a teammate's username, compares the key fingerprint with the one in the teammate's **Settings → Account**, and picks **viewer** or **editor**.
+5. **Sanitize**: in a note, **Copy sanitized** copies the text with secrets masked, ready for an AI chat. The **Sanitize** page works with anything you paste.
+6. **Lock**: the vault locks itself after 15 minutes idle and on reload. Use the lock icon (bottom-left) to lock it now, and the exit icon to sign out.
+
 ## Security model (zero-knowledge)
 
 Everything is encrypted **in your browser** before it is sent. The server, the database file and backups contain only ciphertext.
@@ -76,7 +90,8 @@ Then open **http://localhost:8080** and **create your account** (the first accou
 | Update to latest | re-run the install command (your vault, chats and rules are kept) |
 | Stop / start | `docker stop credential-vault` / `docker start credential-vault` |
 | Logs | `docker logs credential-vault` |
-| Back up | `docker run --rm -v credential-vault-data:/data -v "$PWD":/b alpine tar czf /b/vault-backup.tgz -C /data .` (still encrypted) |
+| Back up | `docker run --rm -v credential-vault-data:/data -v "$PWD":/b alpine tar czf /b/vault-backup.tgz -C /data .` (vault content stays encrypted) |
+| Restore | `docker stop credential-vault && docker run --rm -v credential-vault-data:/data -v "$PWD":/b alpine sh -c 'rm -rf /data/* && tar xzf /b/vault-backup.tgz -C /data' && docker start credential-vault` |
 | Uninstall | `docker rm -f credential-vault && docker volume rm credential-vault-data && rm -rf ~/.credential-vault` |
 
 > On Linux, if you get *permission denied* from Docker, add yourself to the docker group (`sudo usermod -aG docker $USER`, then log out and in) or run the installer with `sudo bash` instead of `bash`.
@@ -128,6 +143,14 @@ vault.example.internal {
 
 Each teammate creates an account, then the project owner clicks **Share**, enters their username, checks the key fingerprint, and picks *viewer* or *editor*.
 
+### Security checklist
+
+- Keep the default `127.0.0.1` binding unless you've put HTTPS in front of it.
+- After your team has signed up, set `ALLOW_SIGNUP=false`.
+- Use long, unique passwords. Argon2id makes guessing slow, but a weak password is still weak.
+- Back up the `credential-vault-data` volume. Backups are encrypted, but they also hold a `server.secret` and the sanitizer history, so store them privately.
+- Never commit a `.env`, database file or backup to git. `.gitignore` already excludes them.
+
 ## Privacy
 
 - **Vault:** names, titles, notes, credentials and files are stored as AES-256-GCM ciphertext only. The server sees sizes, timestamps, usernames and roles.
@@ -143,8 +166,9 @@ Each teammate creates an account, then the project owner clicks **Share**, enter
 backend/                      FastAPI
   app/main.py                 app, middleware, SPA serving
   app/core/config.py          settings (env vars)
-  app/db/                     SQLAlchemy engine/session/base
   app/core/security.py        auth-key hashing, tokens, login throttle
+  app/core/deps.py            current-user dependency (Bearer token)
+  app/db/                     SQLAlchemy engine/session/base, upgrades old databases
   app/models/                 User, Project, Member, Resource, Conversation, Message, Rule (ORM)
   app/schemas/                Pydantic request/response models
   app/crud/                   DB operations

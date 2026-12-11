@@ -5,3 +5,8 @@
 backend/data
 backend/tests
 *.db
+.env
+.env.*
+*.secret
+*.tgz
+.git
