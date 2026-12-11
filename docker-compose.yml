@@ -1,13 +1,13 @@
 services:
-  vault:
+  sealbook:
     build: .
-    image: credential-vault:latest
-    container_name: credential-vault
+    image: sealbook:latest
+    container_name: sealbook
     # Bound to localhost only. To share with teammates on your network, put it behind HTTPS (see README).
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
-      - credential-vault-data:/data   # SQLite: encrypted vault data, accounts, sanitized chats, rules
+      - sealbook-data:/data   # SQLite: encrypted vault data, accounts, sanitized chats, rules
     environment:
       ALLOW_SIGNUP: "true"            # set to "false" after your team has registered
     read_only: true
@@ -18,5 +18,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  credential-vault-data:
-    name: credential-vault-data
+  sealbook-data:
+    name: sealbook-data

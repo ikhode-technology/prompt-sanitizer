@@ -3,7 +3,7 @@ from pathlib import Path
 
 
 class Settings:
-    app_name: str = "Credential Vault"
+    app_name: str = "Sealbook · Encrypted Team Notebook"
     data_dir: Path = Path(os.getenv("DATA_DIR", "./data"))
     database_url: str = os.getenv("DATABASE_URL", "")
     static_dir: Path = Path(os.getenv("STATIC_DIR", str(Path(__file__).resolve().parents[2] / "static")))

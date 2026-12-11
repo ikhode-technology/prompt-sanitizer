@@ -89,6 +89,7 @@ export async function rewrapIdentity(oldKey: CryptoKey, newKey: CryptoKey, encPr
 }
 
 // ---------- project keys, wrapped per member (ECIES: ephemeral ECDH + HKDF + AES-GCM) ----------
+// Protocol label baked into every wrapped key: never change it, or existing shares stop opening.
 const WRAP_INFO = te.encode("credential-vault/wrap/v1");
 
 async function kek(shared: ArrayBuffer, epk: Bytes) {

@@ -96,8 +96,8 @@ export default function AuthView({ lockedUser, onUnlock, onSignOut }: {
         <div className="auth-brand">
           <div className="mark"><Logo size={52} /></div>
           <div>
-            <h1>Credential Vault</h1>
-            <p className="muted">Encrypted notes, credentials & files, shared with your team.</p>
+            <h1>Sealbook</h1>
+            <p className="muted">Encrypted Team Notebook: notes, secrets & files, sealed end-to-end.</p>
           </div>
         </div>
 

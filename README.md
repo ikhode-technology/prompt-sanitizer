@@ -1,4 +1,6 @@
-# Credential Vault
+# Sealbook
+
+**Encrypted Team Notebook**: notes, secrets & files, sealed end-to-end.
 
 A self-hosted, **end-to-end encrypted** place for a team's operational knowledge: markdown runbooks, credentials, config files and any other file, organised into **projects** you can share with **viewer** or **editor** access. It also includes a **Prompt Sanitizer** that masks secrets and infra details before you paste logs into an AI chat.
 
@@ -79,7 +81,7 @@ curl -fsSL https://raw.githubusercontent.com/ikhode-technology/prompt-sanitizer/
 **Windows (PowerShell), Docker only:**
 
 ```powershell
-docker build -t credential-vault https://github.com/ikhode-technology/prompt-sanitizer.git#main; docker rm -f credential-vault 2>$null; docker run -d --name credential-vault -p 127.0.0.1:8080:8080 -v credential-vault-data:/data --read-only --tmpfs /tmp --cap-drop ALL --restart unless-stopped credential-vault
+docker build -t sealbook https://github.com/ikhode-technology/prompt-sanitizer.git#main; docker rm -f sealbook 2>$null; docker run -d --name sealbook -p 127.0.0.1:8080:8080 -v sealbook-data:/data --read-only --tmpfs /tmp --cap-drop ALL --restart unless-stopped sealbook
 ```
 
 Then open **http://localhost:8080** and **create your account** (the first account also inherits any chats and rules from an older Prompt Sanitizer install). The first build takes a few minutes; after that it starts with Docker automatically.
@@ -88,11 +90,11 @@ Then open **http://localhost:8080** and **create your account** (the first accou
 |---|---|
 | Use another port | `curl -fsSL …/install.sh \| PORT=9090 bash` |
 | Update to latest | re-run the install command (your vault, chats and rules are kept) |
-| Stop / start | `docker stop credential-vault` / `docker start credential-vault` |
-| Logs | `docker logs credential-vault` |
-| Back up | `docker run --rm -v credential-vault-data:/data -v "$PWD":/b alpine tar czf /b/vault-backup.tgz -C /data .` (vault content stays encrypted) |
-| Restore | `docker stop credential-vault && docker run --rm -v credential-vault-data:/data -v "$PWD":/b alpine sh -c 'rm -rf /data/* && tar xzf /b/vault-backup.tgz -C /data' && docker start credential-vault` |
-| Uninstall | `docker rm -f credential-vault && docker volume rm credential-vault-data && rm -rf ~/.credential-vault` |
+| Stop / start | `docker stop sealbook` / `docker start sealbook` |
+| Logs | `docker logs sealbook` |
+| Back up | `docker run --rm -v sealbook-data:/data -v "$PWD":/b alpine tar czf /b/sealbook-backup.tgz -C /data .` (vault content stays encrypted) |
+| Restore | `docker stop sealbook && docker run --rm -v sealbook-data:/data -v "$PWD":/b alpine sh -c 'rm -rf /data/* && tar xzf /b/sealbook-backup.tgz -C /data' && docker start sealbook` |
+| Uninstall | `docker rm -f sealbook && docker volume rm sealbook-data && rm -rf ~/.sealbook` |
 
 > On Linux, if you get *permission denied* from Docker, add yourself to the docker group (`sudo usermod -aG docker $USER`, then log out and in) or run the installer with `sudo bash` instead of `bash`.
 
@@ -119,7 +121,7 @@ git clone https://github.com/ikhode-technology/prompt-sanitizer.git && cd prompt
 docker compose up -d --build
 ```
 
-Stop with `docker rm -f credential-vault`. Data is kept in the `credential-vault-data` volume (an old `prompt-sanitizer-data` volume is copied over automatically on first run).
+Stop with `docker rm -f sealbook`. Data is kept in the `sealbook-data` volume (data from an older `credential-vault-data` or `prompt-sanitizer-data` volume is copied over automatically on first run).
 
 ### Settings (environment variables)
 
@@ -148,7 +150,7 @@ Each teammate creates an account, then the project owner clicks **Share**, enter
 - Keep the default `127.0.0.1` binding unless you've put HTTPS in front of it.
 - After your team has signed up, set `ALLOW_SIGNUP=false`.
 - Use long, unique passwords. Argon2id makes guessing slow, but a weak password is still weak.
-- Back up the `credential-vault-data` volume. Backups are encrypted, but they also hold a `server.secret` and the sanitizer history, so store them privately.
+- Back up the `sealbook-data` volume. Backups are encrypted, but they also hold a `server.secret` and the sanitizer history, so store them privately.
 - Never commit a `.env`, database file or backup to git. `.gitignore` already excludes them.
 
 ## Privacy

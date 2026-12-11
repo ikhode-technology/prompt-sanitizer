@@ -236,7 +236,7 @@ function Workspace({ vault, theme, setTheme, onLock, onSignOut, autolock, setAut
           <div className="mark"><Logo size={52} /></div>
           <ThemeToggle theme={theme} setTheme={setTheme} />
         </div>
-        <h1>Credential Vault <span>encrypted notes, secrets & files.</span></h1>
+        <h1>Sealbook <span>Encrypted team notebook for notes, secrets & files.</span></h1>
         <div className="divider" />
 
         <p className="side-label">Vault</p>
