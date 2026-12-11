@@ -40,12 +40,7 @@ export default function RulesView({ notify }: { notify: (m: string, err?: boolea
 
   const runTest = async () => {
     try {
-      const res = await fetch("/api/sanitize", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: test, template: "raw" }),
-      });
-      const j = await res.json();
-      setTestOut(res.ok ? j.sanitized : String(j.detail));
+      setTestOut((await api.sanitize(test)).sanitized);
     } catch (e) { notify((e as Error).message, true); }
   };
 

@@ -1,6 +1,31 @@
-# Prompt Sanitizer
+# Credential Vault
 
-A local tool for DevOps text. Paste logs, configs or commands, and it gives back a **prompt that's safe to paste into an AI chat**.
+A self-hosted, **end-to-end encrypted** place for a team's operational knowledge: markdown runbooks, credentials, config files and any other file, organised into **projects** you can share with **viewer** or **editor** access. It also includes a **Prompt Sanitizer** that masks secrets and infra details before you paste logs into an AI chat.
+
+- **Projects**: each holds markdown notes, credentials (username / password / URL / custom fields / notes) and uploaded files (images, PDFs, video and audio preview; text and code files editable in place).
+- **Markdown**: GitHub-flavoured (tables, task lists, syntax highlighting for 20+ languages, heading anchors, code copy buttons), with a Write / Split / Preview editor, toolbar and shortcuts (`Ctrl+S`, `Ctrl+B`, `Ctrl+I`, `Ctrl+K`, list continuation).
+- **Sharing with permissions**: *owner* (everything), *editor* (add / edit / delete items), *viewer* (open and copy only). Enforced by the server, and confidentiality is enforced by cryptography.
+- **Prompt Sanitizer**: one tool in the vault. A note or text file can be sanitized and copied in one click.
+
+## Security model (zero-knowledge)
+
+Everything is encrypted **in your browser** before it is sent. The server, the database file and backups contain only ciphertext.
+
+| Step | Algorithm |
+|---|---|
+| Password → keys | **Argon2id** (64 MiB memory, 3 passes, random 16-byte salt) → 512 bits, split into a *master key* (never leaves the tab) and an *auth key* |
+| Login | server stores only `scrypt(auth key)`, so the password and master key are never sent |
+| Your identity | ECDH **P-256** key pair; the private key is stored encrypted with your master key |
+| Project data | random **AES-256-GCM** key per project encrypts the project name, every title, note, credential and file |
+| Sharing | the project key is wrapped for each member with **ECIES** (ephemeral ECDH + HKDF-SHA256 + AES-GCM) to their public key. Compare the **key fingerprint** shown in the share dialog with Settings → Account on their side |
+| Sessions | random 256-bit bearer token (only its SHA-256 is stored), 12 h expiry, failed-login throttling, unknown usernames indistinguishable from real ones |
+| In the browser | keys exist only in memory; **auto-lock** after inactivity (default 15 min) and on reload; strict CSP (no inline or remote scripts, no remote images) |
+
+**There is no password reset.** If you forget your password, your data can't be recovered, by design. Removing a member stops their future access, but anything they already opened may have been copied, so rotate those credentials.
+
+## Prompt Sanitizer
+
+Paste logs, configs or commands, and it gives back a **prompt that's safe to paste into an AI chat**.
 Credentials and infrastructure details are replaced with placeholders before anything leaves your machine.
 
 | Input | Output |
@@ -40,22 +65,23 @@ curl -fsSL https://raw.githubusercontent.com/ikhode-technology/prompt-sanitizer/
 **Windows (PowerShell), Docker only:**
 
 ```powershell
-docker build -t prompt-sanitizer https://github.com/ikhode-technology/prompt-sanitizer.git#main; docker rm -f prompt-sanitizer 2>$null; docker run -d --name prompt-sanitizer -p 127.0.0.1:8080:8080 -v prompt-sanitizer-data:/data --read-only --tmpfs /tmp --cap-drop ALL --restart unless-stopped prompt-sanitizer
+docker build -t credential-vault https://github.com/ikhode-technology/prompt-sanitizer.git#main; docker rm -f credential-vault 2>$null; docker run -d --name credential-vault -p 127.0.0.1:8080:8080 -v credential-vault-data:/data --read-only --tmpfs /tmp --cap-drop ALL --restart unless-stopped credential-vault
 ```
 
-Then open **http://localhost:8080**. The first build takes a few minutes; after that it starts with Docker automatically.
+Then open **http://localhost:8080** and **create your account** (the first account also inherits any chats and rules from an older Prompt Sanitizer install). The first build takes a few minutes; after that it starts with Docker automatically.
 
 | Task | Command |
 |---|---|
 | Use another port | `curl -fsSL …/install.sh \| PORT=9090 bash` |
-| Update to latest | re-run the install command (your chats and rules are kept) |
-| Stop / start | `docker stop prompt-sanitizer` / `docker start prompt-sanitizer` |
-| Logs | `docker logs prompt-sanitizer` |
-| Uninstall | `docker rm -f prompt-sanitizer && docker volume rm prompt-sanitizer-data && rm -rf ~/.prompt-sanitizer` |
+| Update to latest | re-run the install command (your vault, chats and rules are kept) |
+| Stop / start | `docker stop credential-vault` / `docker start credential-vault` |
+| Logs | `docker logs credential-vault` |
+| Back up | `docker run --rm -v credential-vault-data:/data -v "$PWD":/b alpine tar czf /b/vault-backup.tgz -C /data .` (still encrypted) |
+| Uninstall | `docker rm -f credential-vault && docker volume rm credential-vault-data && rm -rf ~/.credential-vault` |
 
 > On Linux, if you get *permission denied* from Docker, add yourself to the docker group (`sudo usermod -aG docker $USER`, then log out and in) or run the installer with `sudo bash` instead of `bash`.
 
-## DevOps / cloud / AIOps coverage
+### DevOps / cloud / AIOps coverage
 
 | Area | What is hidden |
 |---|---|
@@ -78,14 +104,37 @@ git clone https://github.com/ikhode-technology/prompt-sanitizer.git && cd prompt
 docker compose up -d --build
 ```
 
-Stop with `docker rm -f prompt-sanitizer`. Data is kept in the `prompt-sanitizer-data` volume.
+Stop with `docker rm -f credential-vault`. Data is kept in the `credential-vault-data` volume (an old `prompt-sanitizer-data` volume is copied over automatically on first run).
+
+### Settings (environment variables)
+
+| Variable | Default | |
+|---|---|---|
+| `ALLOW_SIGNUP` | `true` | set `false` once your team has registered (the very first account can always be created) |
+| `MAX_FILE_MB` | `50` | max upload size |
+| `SESSION_HOURS` | `12` | login session lifetime |
+
+## Sharing with your team (LAN / server)
+
+By default the port is bound to `127.0.0.1`, so only your machine can reach it. Browsers allow WebCrypto only on `localhost` or **HTTPS**, so to let teammates in, put the vault behind TLS. For example, with [Caddy](https://caddyserver.com/) on the same host:
+
+```bash
+# Caddyfile
+vault.example.internal {
+    tls internal          # or a real certificate
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+Each teammate creates an account, then the project owner clicks **Share**, enters their username, checks the key fingerprint, and picks *viewer* or *editor*.
 
 ## Privacy
 
-- Port is bound to `127.0.0.1`, so other machines can't reach it.
-- **Never saved:** your raw input and the placeholder → real value mapping. They exist only in your browser tab's memory.
-- **Saved (SQLite):** the sanitized prompt, finding counts, and your Rules.
-- No outbound network calls. No CDN fonts or scripts.
+- **Vault:** names, titles, notes, credentials and files are stored as AES-256-GCM ciphertext only. The server sees sizes, timestamps, usernames and roles.
+- **Sanitizer:** text you sanitize (including a note via *Copy sanitized*) is sent to your own server to be masked, never written to disk.
+- **Sanitizer, never saved:** your raw input and the placeholder → real value mapping. They exist only in your browser tab's memory and are dropped when the vault locks.
+- **Sanitizer, saved (SQLite, per user):** the sanitized prompt, finding counts, and your Rules.
+- No outbound network calls. No CDN fonts or scripts. Markdown can't load remote images (blocked by CSP), so opening a note doesn't reveal anything to a third party.
 - Container runs as non-root with a read-only filesystem and all capabilities dropped.
 
 ## Structure
@@ -95,16 +144,20 @@ backend/                      FastAPI
   app/main.py                 app, middleware, SPA serving
   app/core/config.py          settings (env vars)
   app/db/                     SQLAlchemy engine/session/base
-  app/models/                 Conversation, Message, Rule (ORM)
+  app/core/security.py        auth-key hashing, tokens, login throttle
+  app/models/                 User, Project, Member, Resource, Conversation, Message, Rule (ORM)
   app/schemas/                Pydantic request/response models
   app/crud/                   DB operations
-  app/routers/                /api/sanitize, /api/restore, /api/conversations, /api/rules
+  app/routers/                /api/auth, /api/projects, /api/resources, /api/sanitize, /api/conversations, /api/rules
   app/services/sanitizer.py   detection engine (also a CLI)
   tests/                      pytest
 frontend/                     React + Vite + TypeScript
   src/api/client.ts           typed API client
-  src/components/             PromptBar, CodeBlock, Trace, Recommendation, Section, ThemeToggle, ...
-  src/views/                  Chat, Rules, Restore, Settings
+  src/lib/crypto.ts           Argon2id, AES-GCM, ECDH key wrapping (all client-side)
+  src/lib/vault.ts            decrypting projects/resources
+  src/lib/markdown.ts         marked + highlight.js + DOMPurify
+  src/components/             Markdown editor/view, PromptBar, CodeBlock, Modal, ...
+  src/views/                  Auth, Projects, Project, Resource, Share, Chat, Rules, Restore, Settings
 install.sh                    one-command installer (curl … | bash)
 run.sh                        build + run from a clone
 ```
@@ -112,8 +165,18 @@ run.sh                        build + run from a clone
 API docs (Swagger) are at http://localhost:8080/docs
 
 ### Main endpoints
+All endpoints except `/api/auth/*`, `/api/health` and `/api/templates` need `Authorization: Bearer <token>`.
+
 | Method | Path | |
 |---|---|---|
+| POST | `/api/auth/prelogin` · `register` · `login` · `logout` · `password` | account (the browser sends derived keys, never the password) |
+| GET | `/api/users/{username}` | public key, for sharing |
+| GET/POST | `/api/projects` | list / create (encrypted name + your wrapped key) |
+| PATCH/DELETE | `/api/projects/{id}` | rename / delete (owner) |
+| GET/POST/PATCH/DELETE | `/api/projects/{id}/members[/{uid}]` | share, change role, remove, leave |
+| GET/POST | `/api/projects/{id}/resources` | list / create note, credential, file |
+| PATCH/DELETE | `/api/resources/{id}` | update encrypted meta / delete (editor) |
+| GET/PUT | `/api/resources/{id}/content` | encrypted body (`X-Version` rejects stale writes with 409) |
 | POST | `/api/sanitize` | stateless sanitize |
 | POST | `/api/restore` | put real values back |
 | GET/POST | `/api/conversations` | list / create |

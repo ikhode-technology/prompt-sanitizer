@@ -6,22 +6,23 @@ from app.models.conversation import utcnow
 from app.schemas.conversation import ConversationCreate, ConversationUpdate
 
 
-def list_conversations(db: Session, skip: int = 0, limit: int = 100) -> list[tuple[Conversation, int]]:
+def list_conversations(db: Session, owner_id: int, skip: int = 0, limit: int = 100) -> list[tuple[Conversation, int]]:
     count = (select(Message.conversation_id, func.count(Message.id).label("n"))
              .group_by(Message.conversation_id).subquery())
     stmt = (select(Conversation, func.coalesce(count.c.n, 0))
             .outerjoin(count, count.c.conversation_id == Conversation.id)
+            .where(Conversation.owner_id == owner_id)
             .order_by(Conversation.updated_at.desc()).offset(skip).limit(limit))
     return [(c, n) for c, n in db.execute(stmt).all()]
 
 
-def get_conversation(db: Session, conv_id: int) -> Conversation | None:
+def get_conversation(db: Session, conv_id: int, owner_id: int) -> Conversation | None:
     return db.scalar(select(Conversation).options(selectinload(Conversation.messages))
-                     .where(Conversation.id == conv_id))
+                     .where(Conversation.id == conv_id, Conversation.owner_id == owner_id))
 
 
-def create_conversation(db: Session, data: ConversationCreate) -> Conversation:
-    conv = Conversation(title=data.title)
+def create_conversation(db: Session, data: ConversationCreate, owner_id: int) -> Conversation:
+    conv = Conversation(title=data.title, owner_id=owner_id)
     db.add(conv)
     db.commit()
     db.refresh(conv)
@@ -40,8 +41,8 @@ def delete_conversation(db: Session, conv: Conversation) -> None:
     db.commit()
 
 
-def delete_all_conversations(db: Session) -> int:
-    convs = db.scalars(select(Conversation)).all()
+def delete_all_conversations(db: Session, owner_id: int) -> int:
+    convs = db.scalars(select(Conversation).where(Conversation.owner_id == owner_id)).all()
     for c in convs:
         db.delete(c)
     db.commit()

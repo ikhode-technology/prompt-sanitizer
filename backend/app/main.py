@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.db.session import init_db
-from app.routers import conversations, rules, sanitize
+from app.routers import auth, conversations, projects, rules, sanitize
 
 
 @asynccontextmanager
@@ -16,7 +16,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="2.0.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
                    allow_methods=["*"], allow_headers=["*"])
 
@@ -28,6 +28,14 @@ async def security_headers(request, call_next):
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    # Strict CSP: no inline/remote scripts (XSS can't steal decrypted data or keys),
+    # no remote images (markdown can't leak that you opened a note). wasm = Argon2id.
+    resp.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self'; frame-src blob:; "
+        "media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
     return resp
 
 
@@ -36,6 +44,9 @@ def health():
     return {"ok": True}
 
 
+app.include_router(auth.router)
+app.include_router(auth.users_router)
+app.include_router(projects.router)
 app.include_router(sanitize.router)
 app.include_router(conversations.router)
 app.include_router(rules.router)

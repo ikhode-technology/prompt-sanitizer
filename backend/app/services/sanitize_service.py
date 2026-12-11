@@ -8,11 +8,11 @@ from app.schemas.sanitize import SanitizeRequest
 from app.services.sanitizer import sanitize
 
 
-def run_sanitize(db: Session, req: SanitizeRequest) -> dict:
+def run_sanitize(db: Session, req: SanitizeRequest, owner_id: int) -> dict:
     opts = req.options.model_dump()
     terms, domains, regexes = list(opts.pop("custom_terms")), list(opts.pop("custom_domains")), []
     if opts.pop("use_saved_rules"):
-        for r in rule_crud.list_rules(db, enabled_only=True):
+        for r in rule_crud.list_rules(db, owner_id, enabled_only=True):
             if r.kind == "term":
                 terms.append(r.value)
             elif r.kind == "domain":

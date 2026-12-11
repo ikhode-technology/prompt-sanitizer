@@ -27,7 +27,7 @@ export default function CopyBtn({ text, label = "Copy", className = "copy" }: { 
   const [done, copy] = useCopy();
   return (
     <button className={className} onClick={() => copy(text)}>
-      {done ? <ICheck size={14} /> : <ICopy size={14} />}{done ? "Copied" : label}
+      {done ? <ICheck size={14} /> : <ICopy size={14} />}{done ? (label ? "Copied" : "") : label}
     </button>
   );
 }

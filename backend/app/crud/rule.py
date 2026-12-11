@@ -5,19 +5,19 @@ from app.models import Rule
 from app.schemas.rule import RuleCreate, RuleUpdate
 
 
-def list_rules(db: Session, enabled_only: bool = False) -> list[Rule]:
-    stmt = select(Rule).order_by(Rule.id)
+def list_rules(db: Session, owner_id: int, enabled_only: bool = False) -> list[Rule]:
+    stmt = select(Rule).where(Rule.owner_id == owner_id).order_by(Rule.id)
     if enabled_only:
         stmt = stmt.where(Rule.enabled.is_(True))
     return list(db.scalars(stmt))
 
 
-def get_rule(db: Session, rule_id: int) -> Rule | None:
-    return db.get(Rule, rule_id)
+def get_rule(db: Session, rule_id: int, owner_id: int) -> Rule | None:
+    return db.scalar(select(Rule).where(Rule.id == rule_id, Rule.owner_id == owner_id))
 
 
-def create_rule(db: Session, data: RuleCreate) -> Rule:
-    rule = Rule(**data.model_dump())
+def create_rule(db: Session, data: RuleCreate, owner_id: int) -> Rule:
+    rule = Rule(**data.model_dump(), owner_id=owner_id)
     db.add(rule)
     db.commit()
     db.refresh(rule)

@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Prompt Sanitizer: one-command installer.
+# Credential Vault: one-command installer.
 #
 #   curl -fsSL https://raw.githubusercontent.com/ikhode-technology/prompt-sanitizer/main/install.sh | bash
 #
 # Options (environment variables):
 #   PORT=9090        port on localhost (default 8080)
-#   DIR=~/somewhere  where the source is kept (default ~/.prompt-sanitizer)
+#   DIR=~/somewhere  where the source is kept (default ~/.credential-vault)
 #   BRANCH=main      git branch to install
 set -euo pipefail
 
 REPO="ikhode-technology/prompt-sanitizer"
 BRANCH="${BRANCH:-main}"
 PORT="${PORT:-8080}"
-DIR="${DIR:-$HOME/.prompt-sanitizer}"
+DIR="${DIR:-$HOME/.credential-vault}"
 
 say()  { printf '\033[1;33m▸\033[0m %s\n' "$*"; }
 fail() { printf '\033[1;31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
@@ -39,27 +39,31 @@ fi
 
 # 3. Build the image (first build takes a few minutes)
 say "Building Docker image"
-docker build -t prompt-sanitizer:latest "$DIR"
+docker build -t credential-vault:latest "$DIR"
 
 # 4. (Re)start the container, bound to localhost only
 say "Starting container on http://localhost:$PORT"
-docker rm -f prompt-sanitizer >/dev/null 2>&1 || true
-docker run -d --name prompt-sanitizer \
+docker rm -f prompt-sanitizer credential-vault >/dev/null 2>&1 || true
+if docker volume inspect prompt-sanitizer-data >/dev/null 2>&1 && ! docker volume inspect credential-vault-data >/dev/null 2>&1; then
+  say "Migrating data from the old prompt-sanitizer volume"
+  docker run --rm -v prompt-sanitizer-data:/old:ro -v credential-vault-data:/data --entrypoint sh credential-vault:latest -c 'cp -a /old/. /data/'
+fi
+docker run -d --name credential-vault \
   -p "127.0.0.1:${PORT}:8080" \
-  -v prompt-sanitizer-data:/data \
+  -v credential-vault-data:/data \
   --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
   --restart unless-stopped \
-  prompt-sanitizer:latest >/dev/null
+  credential-vault:latest >/dev/null
 
 # 5. Wait until it answers
 for _ in $(seq 1 30); do
-  if curl -fsS "http://127.0.0.1:${PORT}/api/templates" >/dev/null 2>&1; then
-    printf '\n\033[1;32m✅ Prompt Sanitizer is running at http://localhost:%s\033[0m\n' "$PORT"
+  if curl -fsS "http://127.0.0.1:${PORT}/api/health" >/dev/null 2>&1; then
+    printf '\n\033[1;32m✅ Credential Vault is running at http://localhost:%s\033[0m\n' "$PORT"
     echo "   Update:    re-run the same install command"
-    echo "   Stop:      docker stop prompt-sanitizer"
-    echo "   Uninstall: docker rm -f prompt-sanitizer && docker volume rm prompt-sanitizer-data && rm -rf \"$DIR\""
+    echo "   Stop:      docker stop credential-vault"
+    echo "   Uninstall: docker rm -f credential-vault && docker volume rm credential-vault-data && rm -rf \"$DIR\""
     exit 0
   fi
   sleep 1
 done
-fail "Container started but did not answer on port $PORT. Check: docker logs prompt-sanitizer"
+fail "Container started but did not answer on port $PORT. Check: docker logs credential-vault"

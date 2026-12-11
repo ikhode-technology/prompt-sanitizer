@@ -1,13 +1,15 @@
 services:
-  sanitizer:
+  vault:
     build: .
-    image: prompt-sanitizer:latest
-    container_name: prompt-sanitizer
-    # Bound to localhost only: your secrets never leave this machine / LAN.
+    image: credential-vault:latest
+    container_name: credential-vault
+    # Bound to localhost only. To share with teammates on your network, put it behind HTTPS (see README).
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
-      - sanitizer-data:/data          # SQLite: chat history (sanitized only) + rules
+      - credential-vault-data:/data   # SQLite: encrypted vault data, accounts, sanitized chats, rules
+    environment:
+      ALLOW_SIGNUP: "true"            # set to "false" after your team has registered
     read_only: true
     tmpfs:
       - /tmp
@@ -16,4 +18,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  sanitizer-data:
+  credential-vault-data:
+    name: credential-vault-data

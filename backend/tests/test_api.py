@@ -1,12 +1,4 @@
-import os
-import tempfile
-
-os.environ["DATA_DIR"] = tempfile.mkdtemp()
-os.environ["STATIC_DIR"] = "/nonexistent"
-
-from fastapi.testclient import TestClient  # noqa: E402
-
-from app.main import app  # noqa: E402
+from conftest import client
 
 SAMPLE = """nginx on 198.51.100.24 can't reach 192.0.2.17
 DATABASE_URL=postgres://admin:S3cr3tP@ss!@db01.prod.internal:5432/app
@@ -18,7 +10,7 @@ token: ${GITHUB_TOKEN}
 
 
 def test_sanitize_flow():
-    with TestClient(app) as c:
+    with client() as c:
         r = c.post("/api/sanitize", json={"text": SAMPLE, "template": "raw"})
         assert r.status_code == 200, r.text
         out = r.json()["sanitized"]
@@ -29,7 +21,7 @@ def test_sanitize_flow():
 
 
 def test_conversation_crud_and_stable_placeholders():
-    with TestClient(app) as c:
+    with client() as c:
         conv = c.post("/api/conversations", json={}).json()
         m1 = c.post(f"/api/conversations/{conv['id']}/messages",
                     json={"text": "password: hunter2", "template": "raw"}).json()
@@ -46,7 +38,7 @@ def test_conversation_crud_and_stable_placeholders():
 
 
 def test_rules_crud_applied():
-    with TestClient(app) as c:
+    with client() as c:
         assert c.post("/api/rules", json={"kind": "regex", "value": "("}).status_code == 422
         t = c.post("/api/rules", json={"kind": "term", "value": "AcmeCorp"}).json()
         d = c.post("/api/rules", json={"kind": "domain", "value": "acme.io"}).json()
@@ -64,7 +56,7 @@ def test_rules_crud_applied():
 
 
 def test_restore():
-    with TestClient(app) as c:
+    with client() as c:
         r = c.post("/api/restore", json={"text": "use [SECRET_1] on 198.xx.xxx.24",
                                          "mapping": [{"placeholder": "[SECRET_1]", "original": "hunter2"},
                                                      {"placeholder": "198.xx.xxx.24", "original": "198.51.100.24"}]})
@@ -80,7 +72,7 @@ the ac-website pods crash"""
 
 
 def test_smart_partial_masking():
-    with TestClient(app) as c:
+    with client() as c:
         out = c.post("/api/sanitize", json={"text": SMART, "template": "raw"}).json()["sanitized"]
         assert "registry.acmxxxxxdhq.com/acmexxxxxxxxteam/ac-xxxxxte:1.4.2" in out
         assert "git@gitlab.acmxxxxxdhq.com:acmexxxxxxxxteam/ac-xxxxxte.git" in out
@@ -94,14 +86,14 @@ def test_smart_partial_masking():
 
 
 def test_repeated_secret_hidden_everywhere():
-    with TestClient(app) as c:
+    with client() as c:
         out = c.post("/api/sanitize", json={"text": "password: Sup3rS3cret!\nlater: Sup3rS3cret! again",
                                             "template": "raw"}).json()["sanitized"]
         assert "Sup3rS3cret" not in out and out.count("[SECRET_1]") == 2
 
 
 def test_k8s_resource_and_pod_names():
-    with TestClient(app) as c:
+    with client() as c:
         out = c.post("/api/sanitize", json={"text": "kubectl rollout restart deploy/ac-website\n"
                                                     "pod ac-website-7d9f8c-x2b4 is CrashLoopBackOff",
                                             "template": "raw"}).json()["sanitized"]
@@ -115,7 +107,7 @@ def test_db_credentials_users_and_numeric_passwords():
             "Server=sql01;User Id=sa_app;Password=2003;\n"
             "mongosh -u admin -p 2003\n"
             "DB_USER=janedoe\nDB_PASS=2003\n")
-    with TestClient(app) as c:
+    with client() as c:
         out = c.post("/api/sanitize", json={"text": text, "template": "raw"}).json()["sanitized"]
         for leaked in ("admin:", "2003", "1234", "janedoe", "sa_app", "-u admin"):
             assert leaked not in out, leaked
@@ -126,7 +118,7 @@ def test_credentials_no_false_positives():
     text = ("max_tokens: 4096\ngit push -u origin main\ndocker run -u 1000 -p 8080:80 nginx\n"
             "image: nginx:1.25@sha256:abcdef0123\nrunAsUser: 1000\npassword: ${DB_PASSWORD}\n"
             "git@github.com:org/x.git")
-    with TestClient(app) as c:
+    with client() as c:
         out = c.post("/api/sanitize", json={"text": text, "template": "raw"}).json()["sanitized"]
         assert out == text
 
@@ -143,7 +135,7 @@ def test_devops_cloud_aiops_rules():
             "kubectl create secret generic env --from-literal=TOKEN=abc123xyz\n"
             "ssh deploy@192.0.2.21\ncard 4111 1111 1111 1111\n"
             "kind: Secret\ndata:\n  API_URL: aHR0cHM6Ly9hcGk=\n")
-    with TestClient(app) as c:
+    with client() as c:
         out = c.post("/api/sanitize", json={"text": text, "template": "raw"}).json()["sanitized"]
     for leaked in ("ac-prod", "123456789012", "ac-artifacts", "0abc1234def5", "1b2c3d4e", "rg-ac-prod",
                    "ac-openai", "0123456789abcdef", "hf_", "abc123xyz", "deploy@", "4111 1111", "aHR0c"):
@@ -158,7 +150,7 @@ def test_kubectl_table_output_masked():
             "kube-system    coredns-5d78c9869d-8xk2p        1/1   Running   2 (16h ago)   62d\n"
             "ac-prod        ac-website-7d9f8c6b5d-x2b4q     0/1   CrashLoopBackOff   41 (2m ago)   3d\n"
             "Why is the ac-website pod crashing? Deploy it in 2d.")
-    with TestClient(app) as c:
+    with client() as c:
         out = c.post("/api/sanitize", json={"text": text, "template": "raw"}).json()["sanitized"]
     assert "cerx-xxxxger   cerx-xxxxger-866b79d8dd-cm4zp   1/1   Running" in out
     assert "kube-system    coredns-5d78c9869d-8xk2p" in out           # built-in, kept
